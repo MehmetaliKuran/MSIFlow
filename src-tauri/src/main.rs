@@ -37,8 +37,8 @@ struct Telemetry {
 
 #[derive(Default)]
 struct MetricState {
-    prev_cpu: Option<(u64, u64)>,      // (total, idle)
-    prev_rapl: Option<(u64, Instant)>, // (energy_uj, timestamp)
+    prev_cpu: Option<(u64, u64)>,
+    prev_rapl: Option<(u64, Instant)>,
 }
 
 fn metric_state() -> &'static Mutex<MetricState> {
@@ -518,6 +518,18 @@ fn get_diagnostic_report() -> String {
     )
 }
 
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("Yalnızca HTTP/HTTPS bağlantıları açılabilir.".into());
+    }
+    Command::new("xdg-open")
+        .arg(&url)
+        .spawn()
+        .map_err(|e| format!("Tarayıcı açılamadı: {e}"))?;
+    Ok(())
+}
+
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
@@ -527,7 +539,8 @@ fn main() {
             set_cooler_boost,
             set_battery_limit,
             set_fan_curve,
-            get_diagnostic_report
+            get_diagnostic_report,
+            open_external_url
         ])
         .run(tauri::generate_context!())
         .expect("MSIFlow başlatılamadı");
