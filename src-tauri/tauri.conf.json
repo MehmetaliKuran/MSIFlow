@@ -1,0 +1,42 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MSIFlow",
+  "version": "0.1.0",
+  "identifier": "com.msiflow.app",
+  "build": {
+    "frontendDist": "../src"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "MSIFlow",
+        "width": 680,
+        "height": 420,
+        "minWidth": 620,
+        "minHeight": 410,
+        "resizable": false,
+        "maximizable": false,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/icon.png"
+    ],
+    "linux": {
+      "deb": {
+        "postInstallScript": "scripts/postinst.sh"
+      },
+      "rpm": {
+        "postInstallScript": "scripts/postinst.sh"
+      }
+    }
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "model": "Stealth 15M A11UEK",
+  "bios": "E1563IMS.11E",
+  "ec_interface": "ec_sys",
+  "offsets": {
+    "cpu_temp": 104,
+    "gpu_temp": 128,
+    "cpu_fan_rpm": 200,
+    "gpu_fan_rpm": 202,
+    "cooler_boost": 152,
+    "cooler_boost_mask": 128,
+    "battery_limit": 215,
+    "cpu_temp_curve": 106,
+    "cpu_speed_curve": 114,
+    "gpu_temp_curve": 130,
+    "gpu_speed_curve": 138
+  },
+  "defaults": {
+    "cpu_temp_curve": [
+      60,
+      65,
+      70,
+      80,
+      82,
+      88
+    ],
+    "cpu_speed_curve": [
+      0,
+      45,
+      60,
+      70,
+      80,
+      80,
+      80
+    ],
+    "gpu_temp_curve": [
+      55,
+      60,
+      70,
+      80,
+      82,
+      87
+    ],
+    "gpu_speed_curve": [
+      0,
+      60,
+      65,
+      70,
+      75,
+      80,
+      90
+    ]
+  }
+}

@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MSIFlow</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #111827;
+      --surface-2: #172033;
+      --border: #243044;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    [data-theme="light"] {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #0284c7;
+      --accent-2: #16a34a;
+      --accent-soft: rgba(2, 132, 199, 0.1);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      overflow: hidden;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+    }
+    .topbar {
+      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 6px 10px; background: var(--surface); border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 12.5px; }
+    .brand-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+    .model-badge {
+      font-size: 10px; font-weight: 500; color: var(--muted);
+      padding: 1px 6px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border);
+    }
+    .controls { display: flex; align-items: center; gap: 4px; }
+    .chip-btn {
+      border: 1px solid var(--border); color: var(--text); background: var(--surface-2);
+      padding: 3px 8px; height: 24px; border-radius: 6px; cursor: pointer; font-size: 11px; font-weight: 600;
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px; transition: all 0.15s ease;
+    }
+    .chip-btn.icon-only {
+      width: 26px; height: 24px; padding: 0; font-size: 12.5px; line-height: 1;
+    }
+    .chip-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .container {
+      flex: 1;
+      width: 100%;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-height: 0;
+    }
+
+    .banner {
+      flex-shrink: 0;
+      padding: 5px 9px; border-radius: 7px; font-size: 11px;
+      border: 1px solid rgba(245,158,11,0.4); background: rgba(245,158,11,0.12); color: var(--warn);
+      display: none;
+    }
+    .banner.show { display: block; }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .card.boost-active {
+      border-color: rgba(56, 189, 248, 0.55);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.2), 0 4px 12px rgba(56, 189, 248, 0.12);
+    }
+
+    /* Unified Top Dashboard Strip: CPU | GPU | Fans | Quick Controls */
+    .dash-grid {
+      flex-shrink: 0;
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1.15fr 1.15fr 0.9fr 1.1fr;
+      gap: 8px;
+    }
+    @media (max-width: 680px) {
+      .dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .dash-card {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 7px 10px;
+    }
+    .metric-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .metric-label { font-size: 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; line-height: 1.1; }
+    .metric-val { font-family: var(--mono); font-size: 18px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+    .metric-val.hot { color: var(--warn); }
+    .metric-val.crit { color: var(--danger); }
+    .spark { width: 56px; height: 22px; display: block; flex-shrink: 0; }
+
+    /* Sub-metrics strip (Afterburner-style read-only telemetry) */
+    .sub-stats {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding-top: 5px;
+      border-top: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+    }
+    .sub-stat { display: inline-flex; align-items: baseline; gap: 3px; white-space: nowrap; }
+    .sub-stat b { color: var(--text); font-weight: 600; }
+
+    /* Stacked Fan RPM card */
+    .fan-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+    .fan-tag {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+      font-size: 10.5px; font-weight: 600; color: var(--muted);
+    }
+    .fan-dot { width: 6px; height: 6px; border-radius: 50%; }
+    .fan-divider { height: 1px; background: var(--border); }
+
+    /* Stacked Quick Controls card (no stretched bar!) */
+    .ctrl-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .ctrl-title { font-size: 11px; font-weight: 600; color: var(--text); white-space: nowrap; }
+    .ctrl-sub { font-size: 10.5px; color: var(--muted); }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+    .btn {
+      background: var(--accent); color: #082f49; border: none; padding: 4px 10px;
+      border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 11px; transition: all 0.15s ease;
+    }
+    .btn:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn.secondary {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+    }
+    .btn.secondary:hover:not(:disabled) { border-color: var(--accent); }
+    .btn.secondary.selected {
+      background: var(--accent); color: #082f49; border-color: var(--accent);
+    }
+    .btn.bat-btn {
+      padding: 2px 7px;
+      font-size: 10.5px;
+      font-family: var(--mono);
+    }
+    .seg-group { display: inline-flex; gap: 4px; flex-wrap: nowrap; }
+
+    /* Compact Toggle Switch */
+    .switch-wrap { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; }
+    .state-pill {
+      font-size: 9px; font-weight: 700; padding: 1.5px 5px; border-radius: 999px;
+      background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
+    }
+    .state-pill.on {
+      background: var(--accent-soft); color: var(--accent); border-color: rgba(56,189,248,0.4);
+    }
+    .switch {
+      position: relative; width: 34px; height: 18px; border-radius: 999px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      transition: all 0.2s ease; padding: 0; cursor: pointer;
+    }
+    .switch::after {
+      content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px;
+      border-radius: 50%; background: var(--muted); transition: all 0.2s ease;
+    }
+    .switch.on {
+      background: var(--accent); border-color: var(--accent);
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
+    }
+    .switch.on::after { transform: translateX(16px); background: #082f49; }
+
+    /* Row 2: Interactive Draggable Fan Curve */
+    .curve-card {
+      flex: 1;
+      width: 100%;
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .curve-svg-wrap {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 4px 6px; margin-top: 6px;
+      user-select: none; touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #fanCurveSvg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .drag-node { cursor: grab; transition: r 0.12s ease; }
+    .drag-node.dragging { cursor: grabbing; }
+    .curve-legend { display: flex; gap: 8px; font-size: 10.5px; color: var(--muted); align-items: center; }
+    .legend-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+    .fan-subtabs {
+      display: inline-flex; gap: 2px; background: var(--surface-2);
+      padding: 2px; border-radius: 6px; border: 1px solid var(--border);
+    }
+    .fan-subtabs button {
+      background: transparent; border: none; color: var(--muted); font-size: 11px; font-weight: 600;
+      padding: 3px 9px; border-radius: 5px; cursor: pointer; transition: all 0.15s ease;
+    }
+    .fan-subtabs button.active { background: var(--accent); color: #082f49; }
+    .fan-subtabs button.active-gpu { background: var(--accent-2); color: #052e16; }
+
+    .curve-foot { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; flex-wrap: nowrap; }
+    .curve-hint { font-size: 10.5px; color: var(--muted); }
+    .mt { margin-top: 8px; }
+    .sub { font-size: 11px; color: var(--muted); }
+    table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    th, td { text-align: left; padding: 4px 5px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    label.check { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); cursor: pointer; }
+
+    /* Modal Windows (Settings & Guide) */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.65);
+      display: none; align-items: center; justify-content: center; padding: 12px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 500px; max-height: 92vh; overflow-y: auto;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+    }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .modal-head h2 { font-size: 13.5px; }
+    .close-x {
+      background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
+      width: 24px; height: 24px; border-radius: 6px; cursor: pointer; font-size: 12px;
+    }
+    .close-x:hover { color: var(--text); border-color: var(--accent); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot" id="statusDot" title="Model doğrulama durumu"></span>
+      <span>MSIFlow</span>
+      <span class="model-badge" id="modelBadge" title="Algılanan cihaz modeli">Stealth 15M A11UEK</span>
+    </div>
+    <div class="controls">
+      <button class="chip-btn" id="langToggle" aria-label="Dil değiştir" title="Dil değiştir (TR / EN)">TR</button>
+      <button class="chip-btn icon-only" id="themeToggle" aria-label="Tema değiştir" title="Tema: Sistem">🖥️</button>
+      <button class="chip-btn icon-only" id="openSettingsBtn" aria-label="Ayarlar" title="Ayarlar & Teknik Bilgiler">⚙️</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="banner" id="readonlyBanner" data-i18n="readonly_warn">
+      Doğrulanmamış MSI modeli algılandı: Yazma işlemleri güvenlik nedeniyle kilitlendi.
+    </div>
+
+    <!-- 1. Unified 4-Card Dashboard Grid (CPU | GPU | Fans | Controls) -->
+    <div class="dash-grid">
+      <!-- CPU Card -->
+      <div class="card dash-card" data-i18n-title="tip_cpu_temp" title="İşlemci sıcaklığı, saat hızı, güç ve kullanım">
+        <div class="metric-top">
+          <div>
+            <div class="metric-label" data-i18n="cpu_temp">CPU</div>
+            <div class="metric-val" id="cpuTempVal">-- °C</div>
+          </div>
+          <svg class="spark" id="cpuSpark" viewBox="0 0 56 22"></svg>
+        </div>
+        <div class="sub-stats">
+          <span class="sub-stat"><b id="cpuClockVal">--</b> GHz</span>
+          <span class="sub-stat"><b id="cpuPowerVal">--</b> W</span>
+          <span class="sub-stat"><b id="cpuLoadVal">--</b>%</span>
+        </div>
+      </div>
+
+      <!-- GPU Card -->
+      <div class="card dash-card" data-i18n-title="tip_gpu_temp" title="Ekran kartı sıcaklığı, saat hızı, güç ve VRAM">
+        <div class="metric-top">
+          <div>
+            <div class="metric-label" data-i18n="gpu_temp">GPU</div>
+            <div class="metric-val" id="gpuTempVal">-- °C</div>
+          </div>
+          <svg class="spark" id="gpuSpark" viewBox="0 0 56 22"></svg>
+        </div>
+        <div class="sub-stats">
+          <span class="sub-stat"><b id="gpuClockVal">--</b> MHz</span>
+          <span class="sub-stat"><b id="gpuPowerVal">--</b> W</span>
+          <span class="sub-stat"><b id="gpuVramVal">--</b> GB</span>
+        </div>
+      </div>
+
+      <!-- Fans Card (Stacked RPMs) -->
+      <div class="card dash-card" style="justify-content: center; gap: 7px;">
+        <div class="fan-row" data-i18n-title="tip_cpu_fan" title="CPU fan devir hızı (RPM)">
+          <span class="fan-tag"><i class="fan-dot" style="background: var(--accent);"></i><span data-i18n="cpu_fan">CPU Fan</span></span>
+          <span id="cpuRpmVal">-- RPM</span>
+        </div>
+        <div class="fan-divider"></div>
+        <div class="fan-row" data-i18n-title="tip_gpu_fan" title="GPU fan devir hızı (RPM)">
+          <span class="fan-tag"><i class="fan-dot" style="background: var(--accent-2);"></i><span data-i18n="gpu_fan">GPU Fan</span></span>
+          <span id="gpuRpmVal">-- RPM</span>
+        </div>
+      </div>
+
+      <!-- Quick Controls Card (Stacked Cooler Boost + Battery Limit) -->
+      <div class="card dash-card" id="boostCard" style="justify-content: center; gap: 7px;">
+        <div class="ctrl-line">
+          <span class="ctrl-title" data-i18n="cooler_boost">Cooler Boost</span>
+          <div class="switch-wrap" id="boostWrap" data-i18n-title="tip_boost" title="Her iki fanı anında maksimum devirde çalıştırır">
+            <span class="state-pill" id="boostPill">KAPALI</span>
+            <button type="button" class="switch write-ctrl" id="boostSwitch" aria-label="Cooler Boost"></button>
+          </div>
+        </div>
+        <div class="fan-divider"></div>
+        <div class="ctrl-line">
+          <span class="ctrl-title" data-i18n="battery_short">Pil Limiti</span>
+          <div class="seg-group" id="batteryRow">
+            <button class="btn secondary bat-btn write-ctrl" data-bat="60" data-i18n-title="tip_bat_60" title="Maksimum pil ömrü: Sürekli prizde kullanım için %60" onclick="setBattery(60)">%60</button>
+            <button class="btn secondary bat-btn write-ctrl" data-bat="80" data-i18n-title="tip_bat_80" title="Dengeli kullanım: Günlük şarj sınırı %80" onclick="setBattery(80)">%80</button>
+            <button class="btn secondary bat-btn write-ctrl" data-bat="100" data-i18n-title="tip_bat_100" title="Seyahat modu: Tam kapasite %100 şarj" onclick="setBattery(100)">%100</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Interactive Draggable Fan Curve -->
+    <div class="card curve-card">
+      <div class="row" style="flex-shrink:0;">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span class="ctrl-title" style="font-size:11.5px;" data-i18n="fan_title">Fan Eğrisi</span>
+          <div class="seg-group" id="presetRow">
+            <button class="btn secondary write-ctrl" data-preset="quiet" onclick="applyPreset('quiet')" data-i18n="preset_quiet" data-i18n-title="tip_preset_quiet" title="Sessiz profil: Düşük fan sesi, ofis ve web için">Sessiz</button>
+            <button class="btn secondary selected write-ctrl" data-preset="balanced" onclick="applyPreset('balanced')" data-i18n="preset_balanced" data-i18n-title="tip_preset_balanced" title="Dengeli profil: Ses ve soğutma dengesi">Dengeli</button>
+            <button class="btn secondary write-ctrl" data-preset="performance" onclick="applyPreset('performance')" data-i18n="preset_perf" data-i18n-title="tip_preset_perf" title="Performans profili: Yoğun iş yükleri için erken hızlanma">Performans</button>
+            <button class="btn secondary write-ctrl" data-preset="gaming" onclick="applyPreset('gaming')" data-i18n="preset_gaming" data-i18n-title="tip_preset_gaming" title="Oyun profili: Yüksek soğutma öncelikli agresif eğri">Oyun</button>
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <div class="curve-legend">
+            <span><i class="legend-dot" style="background: var(--accent);"></i>CPU</span>
+            <span><i class="legend-dot" style="background: var(--accent-2);"></i>GPU</span>
+          </div>
+          <div class="fan-subtabs">
+            <button id="editCpuBtn" class="active" data-i18n-title="tip_tab_cpu" title="CPU fan eğrisini düzenle" onclick="switchCurveTab('cpu')">CPU</button>
+            <button id="editGpuBtn" data-i18n-title="tip_tab_gpu" title="GPU fan eğrisini düzenle" onclick="switchCurveTab('gpu')">GPU</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="curve-svg-wrap">
+        <svg id="fanCurveSvg" viewBox="0 0 820 175" preserveAspectRatio="xMidYMid meet" aria-label="Interactive Fan Curve"></svg>
+      </div>
+
+      <div class="curve-foot">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span class="curve-hint" data-i18n="drag_hint">Noktaları sürükleyerek °C / % ayarla.</span>
+          <span class="sub" id="curveStatus" style="color:var(--ok); font-weight:600;"></span>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button class="btn secondary write-ctrl" onclick="applyPreset('balanced')" data-i18n="btn_reset" data-i18n-title="tip_reset" title="Fan eğrisini varsayılan Dengeli profile döndür">Sıfırla</button>
+          <button class="btn write-ctrl" onclick="saveCurrentCurve()" data-i18n="btn_apply" data-i18n-title="tip_apply" title="Düzenlenen CPU/GPU eğrilerini EC'ye kaydet ve uygula">Uygula</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- SEPARATE SETTINGS & TECHNICAL WINDOW (MODAL) -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 data-i18n="settings_title">Ayarlar & Teknik Bilgiler</h2>
+        <button class="close-x" id="closeSettingsBtn" aria-label="Kapat" data-i18n-title="tip_close" title="Kapat">✕</button>
+      </div>
+
+      <div class="card row">
+        <div>
+          <div class="ctrl-title" data-i18n="guide_card_title">Kurulum Rehberi</div>
+          <div class="ctrl-sub" data-i18n="guide_card_desc">İlk açılış ve ec_sys hazırlık penceresi</div>
+        </div>
+        <div class="row">
+          <label class="check">
+            <input type="checkbox" id="showGuideOnStart" />
+            <span data-i18n="show_on_start">Açılışta göster</span>
+          </label>
+          <button class="btn" id="openGuideBtn" data-i18n="open_guide">Rehberi Aç</button>
+        </div>
+      </div>
+
+      <div class="card mt">
+        <div class="ctrl-title" data-i18n="ec_table">Teknik EC Adres Haritası</div>
+        <div class="ctrl-sub" id="biosInfoText" style="margin-bottom:5px;">Model: Stealth 15M A11UEK • BIOS: E1563IMS.11E</div>
+        <table>
+          <thead><tr><th data-i18n="th_field">Alan</th><th>Offset</th><th data-i18n="th_detail">Detay</th></tr></thead>
+          <tbody>
+            <tr><td>CPU Temp</td><td>0x68</td><td>uint8 (°C)</td></tr>
+            <tr><td>GPU Temp</td><td>0x80</td><td>uint8 (°C)</td></tr>
+            <tr><td>CPU / GPU RPM</td><td>0xC8 / 0xCA</td><td>478000 / val</td></tr>
+            <tr><td>Cooler Boost</td><td>0x98</td><td>mask 0x80 (0x02 / 0x82)</td></tr>
+            <tr><td>Pil Limiti</td><td>0xD7</td><td>0x80 + % (60→0xBC, 80→0xD0, 100→0xE4)</td></tr>
+            <tr><td>Fan Eğrisi</td><td>0x6A, 0x72, 0x82, 0x8A</td><td>CPU & GPU Advanced (6 temp / 7 hız)</td></tr>
+            <tr><td>Saat / Güç / VRAM</td><td>Salt-okunur</td><td>/sys, RAPL & nvidia-smi</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card row mt">
+        <div>
+          <div class="ctrl-title" data-i18n="report_title">Donanım Raporu Gönder</div>
+          <div class="ctrl-sub" data-i18n="report_desc">Sensör bilgilerini doldurup GitHub Issue açar</div>
+        </div>
+        <button class="btn secondary" onclick="openGithubIssue()" data-i18n="btn_report">GitHub'da Raporla</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FIRST-RUN SETUP MODAL -->
+  <div class="modal-backdrop" id="guideModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 data-i18n="guide_modal_title">MSIFlow Kurulum Rehberi</h2>
+        <button class="close-x" id="closeGuideX" aria-label="Kapat" data-i18n-title="tip_close" title="Kapat">✕</button>
+      </div>
+      <p class="ctrl-sub" data-i18n="guide_modal_sub">İlk açılışta sistem kontrolü ve güvenli EC erişimi:</p>
+      <div class="card mt">
+        <strong style="font-size:11.5px;" data-i18n="step1_title">1. Model & Profil Kontrolü</strong>
+        <p class="ctrl-sub" data-i18n="step1_desc">Modeliniz doğrulanırsa başlıktaki nokta yeşil yanar ve tüm kontroller açılır; aksi halde salt-okunur güvenli mod devreye girer.</p>
+      </div>
+      <div class="card mt">
+        <div class="row">
+          <div>
+            <strong style="font-size:11.5px;" data-i18n="step2_title">2. ec_sys Yazma Desteği</strong>
+            <p class="ctrl-sub" id="ecSetupStatus" data-i18n="step2_desc">Tek tıkla şifre onayı (pkexec) ile otomatik etkinleştir ve kalıcı yap.</p>
+          </div>
+          <button class="btn" id="autoSetupEcBtn" onclick="runAutoEcSetup()" data-i18n="btn_auto_setup">Otomatik Hazırla</button>
+        </div>
+      </div>
+      <div class="row mt">
+        <label class="check">
+          <input type="checkbox" id="dontShowAgain" />
+          <span data-i18n="dont_show">Bir daha gösterme</span>
+        </label>
+        <button class="btn" id="closeGuideBtn" data-i18n="close_guide">Başla</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const GUIDE_KEY = "msiflow_hide_guide";
+    const LANG_KEY = "msiflow_lang";
+    const THEME_KEY = "msiflow_theme";
+    const invoke = window.__TAURI__?.core?.invoke;
+
+    const presets = {
+      quiet:       { ct: [65,70,75,82,86,90], cs: [0,30,40,50,60,70,75], gt: [60,65,75,82,86,90], gs: [0,35,45,55,65,75,80] },
+      balanced:    { ct: [60,65,70,80,82,88], cs: [0,45,60,70,80,80,80], gt: [55,60,70,80,82,87], gs: [0,60,65,70,75,80,90] },
+      performance: { ct: [55,60,65,75,80,85], cs: [0,55,68,78,88,95,100], gt: [50,58,65,75,80,85], gs: [0,65,72,80,88,95,100] },
+      gaming:      { ct: [50,55,62,70,76,82], cs: [20,60,75,85,95,100,100], gt: [48,55,62,70,76,82], gs: [25,65,78,88,95,100,100] }
+    };
+
+    let curveState = {
+      ct: [...presets.balanced.ct], cs: [...presets.balanced.cs],
+      gt: [...presets.balanced.gt], gs: [...presets.balanced.gs]
+    };
+    let activeCurve = "cpu";
+    let draggingIdx = -1;
+    let hoverIdx = -1;
+    let writesLocked = false;
+    const cpuHist = [];
+    const gpuHist = [];
+    const MAX_HIST = 20;
+
+    const W = 820, H = 175, padL = 42, padR = 20, padT = 16, padB = 22;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const xMin = 35, xMax = 100;
+    const xOf = t => padL + ((Math.max(xMin, Math.min(xMax, t)) - xMin) / (xMax - xMin)) * plotW;
+    const yOf = s => padT + plotH - (Math.max(0, Math.min(100, s)) / 100) * plotH;
+    const tempOfX = x => Math.round(xMin + ((x - padL) / plotW) * (xMax - xMin));
+    const speedOfY = y => Math.round(Math.max(0, Math.min(100, ((padT + plotH - y) / plotH) * 100)));
+
+    const i18n = {
+      tr: {
+        settings_title: "Ayarlar & Teknik Bilgiler",
+        cpu_temp: "CPU", gpu_temp: "GPU", cpu_fan: "CPU Fan", gpu_fan: "GPU Fan",
+        cooler_boost: "Cooler Boost",
+        boost_off: "KAPALI", boost_on: "AKTİF",
+        battery_short: "Pil Limiti",
+        fan_title: "Fan Eğrisi",
+        preset_quiet: "Sessiz", preset_balanced: "Dengeli", preset_perf: "Performans", preset_gaming: "Oyun",
+        btn_reset: "Sıfırla", btn_apply: "Uygula",
+        drag_hint: "Noktaları sürükleyerek °C / % ayarla.",
+        curve_saved: "Uygulandı.",
+        guide_card_title: "Kurulum Rehberi", guide_card_desc: "İlk açılış ve ec_sys hazırlık penceresi",
+        show_on_start: "Açılışta göster", open_guide: "Rehberi Aç",
+        ec_table: "Teknik EC Adres Haritası",
+        th_field: "Alan", th_detail: "Detay",
+        report_title: "Donanım Raporu Gönder",
+        report_desc: "Sensör bilgilerini doldurup GitHub Issue açar",
+        btn_report: "GitHub'da Raporla",
+        readonly_warn: "Doğrulanmamış MSI modeli algılandı: Yazma işlemleri güvenlik nedeniyle kilitlendi.",
+        guide_modal_title: "MSIFlow Kurulum Rehberi",
+        guide_modal_sub: "İlk açılışta sistem kontrolü ve güvenli EC erişimi:",
+        step1_title: "1. Model & Profil Kontrolü",
+        step1_desc: "Modeliniz doğrulanırsa başlıktaki nokta yeşil yanar ve tüm kontroller açılır; aksi halde salt-okunur güvenli mod devreye girer.",
+        step2_title: "2. ec_sys Yazma Desteği",
+        step2_desc: "Tek tıkla şifre onayı (pkexec) ile otomatik etkinleştir ve kalıcı yap.",
+        btn_auto_setup: "Otomatik Hazırla", ec_ready: "✓ ec_sys hazır ve kalıcı.",
+        dont_show: "Bir daha gösterme", close_guide: "Başla",
+        tip_lang: "Dil değiştir (TR / EN)",
+        tip_settings: "Ayarlar & Teknik Bilgiler",
+        tip_model: "Algılanan cihaz modeli",
+        tip_status_ok: "Doğrulanmış model: Yazma kontrolleri aktif",
+        tip_status_ro: "Doğrulanmamış model: Salt-okunur güvenli mod",
+        tip_theme_system: "Tema: Sistem (değiştirmek için tıkla)",
+        tip_theme_light: "Tema: Açık (değiştirmek için tıkla)",
+        tip_theme_dark: "Tema: Koyu (değiştirmek için tıkla)",
+        tip_cpu_temp: "İşlemci sıcaklığı, saat hızı, güç ve kullanım",
+        tip_gpu_temp: "Ekran kartı sıcaklığı, saat hızı, güç ve VRAM",
+        tip_cpu_fan: "CPU fan devir hızı (RPM)",
+        tip_gpu_fan: "GPU fan devir hızı (RPM)",
+        tip_boost: "Her iki fanı anında maksimum devirde çalıştırır",
+        tip_bat_60: "Maksimum pil ömrü: Sürekli prizde kullanım için %60",
+        tip_bat_80: "Dengeli kullanım: Günlük şarj sınırı %80",
+        tip_bat_100: "Seyahat modu: Tam kapasite %100 şarj",
+        tip_preset_quiet: "Sessiz profil: Düşük fan sesi, ofis ve web için",
+        tip_preset_balanced: "Dengeli profil: Ses ve soğutma dengesi",
+        tip_preset_perf: "Performans profili: Yoğun iş yükleri için erken hızlanma",
+        tip_preset_gaming: "Oyun profili: Yüksek soğutma öncelikli agresif eğri",
+        tip_tab_cpu: "CPU fan eğrisini düzenle",
+        tip_tab_gpu: "GPU fan eğrisini düzenle",
+        tip_reset: "Fan eğrisini varsayılan Dengeli profile döndür",
+        tip_apply: "Düzenlenen CPU/GPU eğrilerini EC'ye kaydet ve uygula",
+        tip_close: "Kapat"
+      },
+      en: {
+        settings_title: "Settings & Technical Specs",
+        cpu_temp: "CPU", gpu_temp: "GPU", cpu_fan: "CPU Fan", gpu_fan: "GPU Fan",
+        cooler_boost: "Cooler Boost",
+        boost_off: "OFF", boost_on: "ACTIVE",
+        battery_short: "Battery",
+        fan_title: "Fan Curve",
+        preset_quiet: "Quiet", preset_balanced: "Balanced", preset_perf: "Perf", preset_gaming: "Gaming",
+        btn_reset: "Reset", btn_apply: "Apply",
+        drag_hint: "Drag nodes to adjust °C / %.",
+        curve_saved: "Applied.",
+        guide_card_title: "Setup Guide", guide_card_desc: "First-run and ec_sys helper window",
+        show_on_start: "Show on startup", open_guide: "Open Guide",
+        ec_table: "Technical EC Register Map",
+        th_field: "Field", th_detail: "Detail",
+        report_title: "Send Hardware Report",
+        report_desc: "Pre-fills sensor info and opens a GitHub Issue",
+        btn_report: "Report on GitHub",
+        readonly_warn: "Unverified MSI model detected: Write controls are locked for safety.",
+        guide_modal_title: "MSIFlow Setup Guide",
+        guide_modal_sub: "System detection and safe EC access on first launch:",
+        step1_title: "1. Model & Profile Check",
+        step1_desc: "Verified models show a green dot and unlock all controls; unlisted models stay read-only.",
+        step2_title: "2. ec_sys Write Support",
+        step2_desc: "Enable and persist automatically with one-click password prompt (pkexec).",
+        btn_auto_setup: "Auto Setup", ec_ready: "✓ ec_sys is ready and persistent.",
+        dont_show: "Don't show again", close_guide: "Get Started",
+        tip_lang: "Switch language (TR / EN)",
+        tip_settings: "Settings & Technical Specs",
+        tip_model: "Detected device model",
+        tip_status_ok: "Verified model: Write controls enabled",
+        tip_status_ro: "Unverified model: Read-only safe mode",
+        tip_theme_system: "Theme: System (click to cycle)",
+        tip_theme_light: "Theme: Light (click to cycle)",
+        tip_theme_dark: "Theme: Dark (click to cycle)",
+        tip_cpu_temp: "Live CPU temperature, clock, power and load",
+        tip_gpu_temp: "Live GPU temperature, clock, power and VRAM",
+        tip_cpu_fan: "CPU fan speed (RPM)",
+        tip_gpu_fan: "GPU fan speed (RPM)",
+        tip_boost: "Run both fans at maximum speed immediately",
+        tip_bat_60: "Max battery health: 60% limit for AC-only use",
+        tip_bat_80: "Balanced use: 80% daily charge limit",
+        tip_bat_100: "Travel mode: Full 100% charge capacity",
+        tip_preset_quiet: "Quiet profile: Low noise for office & web",
+        tip_preset_balanced: "Balanced profile: Acoustics and cooling balance",
+        tip_preset_perf: "Performance profile: Early ramp-up for heavy loads",
+        tip_preset_gaming: "Gaming profile: Aggressive cooling-first curve",
+        tip_tab_cpu: "Edit CPU fan curve",
+        tip_tab_gpu: "Edit GPU fan curve",
+        tip_reset: "Reset fan curve to default Balanced profile",
+        tip_apply: "Save and apply edited CPU/GPU curves to EC",
+        tip_close: "Close"
+      }
+    };
+
+    let lang = localStorage.getItem(LANG_KEY) || "tr";
+    let themeMode = localStorage.getItem(THEME_KEY) || "system";
+    let boostOn = false;
+
+    const settingsModal = document.getElementById("settingsModal");
+    const guideModal = document.getElementById("guideModal");
+    const dontShowAgain = document.getElementById("dontShowAgain");
+    const showGuideOnStart = document.getElementById("showGuideOnStart");
+    const svgEl = document.getElementById("fanCurveSvg");
+
+    document.getElementById("openSettingsBtn").addEventListener("click", () => {
+      syncGuideCheckboxes();
+      settingsModal.classList.add("open");
+    });
+    document.getElementById("closeSettingsBtn").addEventListener("click", () => {
+      settingsModal.classList.remove("open");
+    });
+    settingsModal.addEventListener("click", e => {
+      if (e.target === settingsModal) settingsModal.classList.remove("open");
+    });
+
+    document.getElementById("openGuideBtn").addEventListener("click", () => {
+      syncGuideCheckboxes();
+      settingsModal.classList.remove("open");
+      guideModal.classList.add("open");
+    });
+    const closeGuide = () => {
+      localStorage.setItem(GUIDE_KEY, dontShowAgain.checked ? "1" : "0");
+      syncGuideCheckboxes();
+      guideModal.classList.remove("open");
+    };
+    document.getElementById("closeGuideBtn").addEventListener("click", closeGuide);
+    document.getElementById("closeGuideX").addEventListener("click", closeGuide);
+    guideModal.addEventListener("click", e => {
+      if (e.target === guideModal) closeGuide();
+    });
+    showGuideOnStart.addEventListener("change", () => {
+      localStorage.setItem(GUIDE_KEY, showGuideOnStart.checked ? "0" : "1");
+      syncGuideCheckboxes();
+    });
+
+    function syncGuideCheckboxes() {
+      const hidden = localStorage.getItem(GUIDE_KEY) === "1";
+      dontShowAgain.checked = hidden;
+      showGuideOnStart.checked = !hidden;
+    }
+
+    function renderSpark(id, data, color) {
+      const svg = document.getElementById(id);
+      if (data.length < 2) { svg.innerHTML = ""; return; }
+      const min = Math.min(...data, 35);
+      const max = Math.max(...data, 90);
+      const pts = data.map((v, i) => {
+        const x = (i / (MAX_HIST - 1)) * 56;
+        const y = 20 - ((v - min) / Math.max(1, max - min)) * 18;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(" ");
+      svg.innerHTML = `<polyline fill="none" stroke="${color}" stroke-width="1.7" points="${pts}" />`;
+    }
+
+    function setTempClass(el, temp) {
+      el.classList.toggle("hot", temp >= 80 && temp < 90);
+      el.classList.toggle("crit", temp >= 90);
+    }
+
+    function renderFanCurveChart() {
+      let out = `<defs>
+        <linearGradient id="cpuGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.28" />
+          <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.02" />
+        </linearGradient>
+        <linearGradient id="gpuGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--accent-2)" stop-opacity="0.26" />
+          <stop offset="100%" stop-color="var(--accent-2)" stop-opacity="0.02" />
+        </linearGradient>
+      </defs>`;
+
+      for (let s = 0; s <= 100; s += 25) {
+        const y = yOf(s);
+        out += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border)" stroke-dasharray="3,4" />`;
+        out += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="var(--muted)" font-size="11">${s}%</text>`;
+      }
+      for (let t = 40; t <= 100; t += 10) {
+        const x = xOf(t);
+        out += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + plotH}" stroke="var(--border)" stroke-dasharray="3,4" />`;
+        out += `<text x="${x}" y="${H - 6}" text-anchor="middle" fill="var(--muted)" font-size="11">${t}°C</text>`;
+      }
+
+      const buildCurve = (which, temps, speeds, color, gradId, isActive) => {
+        const pts = [[xMin, speeds[0]]];
+        for (let i = 0; i < 6; i++) pts.push([temps[i], speeds[i + 1]]);
+        const lineD = pts.map((p, i) => `${i === 0 ? "M" : "L"}${xOf(p[0]).toFixed(1)},${yOf(p[1]).toFixed(1)}`).join(" ");
+        const areaD = `${lineD} L${xOf(pts[pts.length - 1][0]).toFixed(1)},${yOf(0).toFixed(1)} L${xOf(xMin).toFixed(1)},${yOf(0).toFixed(1)} Z`;
+        const opacity = isActive ? "1" : "0.35";
+        let seg = `<g opacity="${opacity}" ${!isActive ? `style="cursor:pointer" data-switch="${which}"` : ""}>`;
+        if (isActive) seg += `<path d="${areaD}" fill="url(#${gradId})" />`;
+        seg += `<path d="${lineD}" fill="none" stroke="${color}" stroke-width="${isActive ? 2.8 : 2}" stroke-linejoin="round" />`;
+        pts.forEach((p, i) => {
+          const cx = xOf(p[0]), cy = yOf(p[1]);
+          const activePt = isActive && (i === draggingIdx || i === hoverIdx);
+          if (isActive) {
+            seg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${activePt ? 8.5 : 6.5}" fill="${color}" stroke="var(--surface)" stroke-width="2" class="drag-node${i === draggingIdx ? " dragging" : ""}" data-idx="${i}" />`;
+            if (activePt) {
+              const label = i === 0 ? `< ${temps[0]}°C • %${speeds[0]}` : `${p[0]}°C • %${p[1]}`;
+              const tw = label.length * 6.8 + 14;
+              let tx = cx - tw / 2;
+              if (tx < padL) tx = padL;
+              if (tx + tw > W - padR) tx = W - padR - tw;
+              const ty = cy - 30 < 2 ? cy + 14 : cy - 30;
+              seg += `<rect x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" width="${tw}" height="20" rx="5" fill="var(--surface)" stroke="${color}" stroke-width="1.3" />`;
+              seg += `<text x="${(tx + tw / 2).toFixed(1)}" y="${(ty + 13.5).toFixed(1)}" text-anchor="middle" fill="var(--text)" font-size="11" font-weight="600">${label}</text>`;
+            }
+          } else {
+            seg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.5" fill="${color}" stroke="var(--surface)" stroke-width="1.4" />`;
+          }
+        });
+        seg += `</g>`;
+        return seg;
+      };
+
+      if (activeCurve === "cpu") {
+        out += buildCurve("gpu", curveState.gt, curveState.gs, "var(--accent-2)", "gpuGrad", false);
+        out += buildCurve("cpu", curveState.ct, curveState.cs, "var(--accent)", "cpuGrad", true);
+      } else {
+        out += buildCurve("cpu", curveState.ct, curveState.cs, "var(--accent)", "cpuGrad", false);
+        out += buildCurve("gpu", curveState.gt, curveState.gs, "var(--accent-2)", "gpuGrad", true);
+      }
+      svgEl.innerHTML = out;
+    }
+
+    function svgCoords(e) {
+      const rect = svgEl.getBoundingClientRect();
+      return {
+        x: ((e.clientX - rect.left) / rect.width) * W,
+        y: ((e.clientY - rect.top) / rect.height) * H
+      };
+    }
+
+    svgEl.addEventListener("pointerdown", e => {
+      const swGroup = e.target.closest("[data-switch]");
+      if (swGroup) {
+        switchCurveTab(swGroup.dataset.switch);
+        return;
+      }
+      if (writesLocked) return;
+      const node = e.target.closest(".drag-node");
+      if (!node) return;
+      draggingIdx = Number(node.dataset.idx);
+      svgEl.setPointerCapture(e.pointerId);
+      renderFanCurveChart();
+    });
+
+    svgEl.addEventListener("pointermove", e => {
+      if (draggingIdx === -1) {
+        const node = e.target.closest(".drag-node");
+        const nextHover = node ? Number(node.dataset.idx) : -1;
+        if (nextHover !== hoverIdx) {
+          hoverIdx = nextHover;
+          renderFanCurveChart();
+        }
+        return;
+      }
+      const { x, y } = svgCoords(e);
+      const temps = activeCurve === "cpu" ? curveState.ct : curveState.gt;
+      const speeds = activeCurve === "cpu" ? curveState.cs : curveState.gs;
+      speeds[draggingIdx] = speedOfY(y);
+      if (draggingIdx > 0) {
+        const tIdx = draggingIdx - 1;
+        const minT = tIdx === 0 ? 38 : temps[tIdx - 1] + 1;
+        const maxT = tIdx === 5 ? 99 : temps[tIdx + 1] - 1;
+        temps[tIdx] = Math.max(minT, Math.min(maxT, tempOfX(x)));
+      }
+      renderFanCurveChart();
+    });
+
+    const endDrag = () => {
+      if (draggingIdx !== -1) {
+        draggingIdx = -1;
+        renderFanCurveChart();
+      }
+    };
+    svgEl.addEventListener("pointerup", endDrag);
+    svgEl.addEventListener("pointercancel", endDrag);
+    svgEl.addEventListener("pointerleave", () => {
+      if (draggingIdx === -1 && hoverIdx !== -1) {
+        hoverIdx = -1;
+        renderFanCurveChart();
+      }
+    });
+
+    function switchCurveTab(which) {
+      activeCurve = which;
+      document.getElementById("editCpuBtn").className = which === "cpu" ? "active" : "";
+      document.getElementById("editGpuBtn").className = which === "gpu" ? "active-gpu" : "";
+      renderFanCurveChart();
+    }
+
+    async function saveCurrentCurve() {
+      const status = document.getElementById("curveStatus");
+      if (invoke) {
+        try {
+          await invoke("set_fan_curve", {
+            cpuTemps: curveState.ct, cpuSpeeds: curveState.cs,
+            gpuTemps: curveState.gt, gpuSpeeds: curveState.gs
+          });
+          status.textContent = i18n[lang].curve_saved;
+        } catch (e) { status.textContent = String(e); }
+      } else {
+        status.textContent = i18n[lang].curve_saved;
+      }
+      setTimeout(() => { status.textContent = ""; }, 2000);
+    }
+
+    function applyTheme() {
+      const prefersLight = window.matchMedia("(prefers-color-scheme: light)").matches;
+      const effective = themeMode === "system" ? (prefersLight ? "light" : "dark") : themeMode;
+      document.documentElement.setAttribute("data-theme", effective);
+      const icons = { system: "🖥️", light: "☀️", dark: "🌙" };
+      const tips = {
+        system: i18n[lang].tip_theme_system,
+        light:  i18n[lang].tip_theme_light,
+        dark:   i18n[lang].tip_theme_dark
+      };
+      const btn = document.getElementById("themeToggle");
+      btn.textContent = icons[themeMode];
+      btn.title = tips[themeMode];
+      btn.setAttribute("aria-label", tips[themeMode]);
+    }
+
+    function updateBoostUI() {
+      const sw = document.getElementById("boostSwitch");
+      const pill = document.getElementById("boostPill");
+      const card = document.getElementById("boostCard");
+      sw.classList.toggle("on", boostOn);
+      pill.classList.toggle("on", boostOn);
+      card.classList.toggle("boost-active", boostOn);
+      pill.textContent = boostOn ? i18n[lang].boost_on : i18n[lang].boost_off;
+    }
+
+    function applyLang() {
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        const key = el.getAttribute("data-i18n");
+        if (i18n[lang][key]) el.textContent = i18n[lang][key];
+      });
+      document.querySelectorAll("[data-i18n-title]").forEach(el => {
+        const key = el.getAttribute("data-i18n-title");
+        if (i18n[lang][key]) el.setAttribute("title", i18n[lang][key]);
+      });
+      const langBtn = document.getElementById("langToggle");
+      langBtn.textContent = lang.toUpperCase();
+      langBtn.title = i18n[lang].tip_lang;
+      const settingsBtn = document.getElementById("openSettingsBtn");
+      settingsBtn.title = i18n[lang].tip_settings;
+      settingsBtn.setAttribute("aria-label", i18n[lang].tip_settings);
+      document.getElementById("modelBadge").title = i18n[lang].tip_model;
+      document.getElementById("statusDot").title = writesLocked ? i18n[lang].tip_status_ro : i18n[lang].tip_status_ok;
+      updateBoostUI();
+      applyTheme();
+    }
+
+    document.getElementById("themeToggle").addEventListener("click", () => {
+      themeMode = themeMode === "system" ? "light" : themeMode === "light" ? "dark" : "system";
+      localStorage.setItem(THEME_KEY, themeMode);
+      applyTheme();
+    });
+    document.getElementById("langToggle").addEventListener("click", () => {
+      lang = lang === "tr" ? "en" : "tr";
+      localStorage.setItem(LANG_KEY, lang);
+      applyLang();
+    });
+    window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyTheme);
+
+    async function runAutoEcSetup() {
+      const btn = document.getElementById("autoSetupEcBtn");
+      const st = document.getElementById("ecSetupStatus");
+      if (!invoke) {
+        st.textContent = i18n[lang].ec_ready;
+        st.style.color = "var(--ok)";
+        return;
+      }
+      btn.disabled = true;
+      try {
+        const msg = await invoke("enable_ec_sys");
+        st.textContent = msg;
+        st.style.color = "var(--ok)";
+        refreshTelemetry();
+      } catch (e) {
+        st.textContent = String(e);
+        st.style.color = "var(--warn)";
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function toggleBoost() {
+      boostOn = !boostOn;
+      updateBoostUI();
+      if (invoke) {
+        try { await invoke("set_cooler_boost", { enable: boostOn }); } catch (e) { console.error(e); }
+      }
+    }
+    document.getElementById("boostWrap").addEventListener("click", toggleBoost);
+
+    async function setBattery(percent) {
+      document.querySelectorAll("#batteryRow button").forEach(b => {
+        b.classList.toggle("selected", Number(b.dataset.bat) === percent);
+      });
+      if (invoke) {
+        try { await invoke("set_battery_limit", { percent }); } catch (e) { console.error(e); }
+      }
+    }
+
+    async function applyPreset(name) {
+      document.querySelectorAll("#presetRow button[data-preset]").forEach(b => {
+        b.classList.toggle("selected", b.dataset.preset === name);
+      });
+      const p = presets[name];
+      if (!p) return;
+      curveState = { ct: [...p.ct], cs: [...p.cs], gt: [...p.gt], gs: [...p.gs] };
+      renderFanCurveChart();
+      await saveCurrentCurve();
+    }
+
+    async function refreshTelemetry() {
+      if (!invoke) return;
+      try {
+        const info = await invoke("get_device_info");
+        if (info.model) document.getElementById("modelBadge").textContent = info.model;
+        if (info.model && info.bios) {
+          document.getElementById("biosInfoText").textContent = `Model: ${info.model} • BIOS: ${info.bios}`;
+        }
+        if (info.ec_available) {
+          const st = document.getElementById("ecSetupStatus");
+          if (st) { st.textContent = i18n[lang].ec_ready; st.style.color = "var(--ok)"; }
+        }
+        if (!info.verified) {
+          writesLocked = true;
+          document.getElementById("readonlyBanner").classList.add("show");
+          document.getElementById("statusDot").style.background = "var(--warn)";
+          document.getElementById("statusDot").title = i18n[lang].tip_status_ro;
+          document.querySelectorAll(".write-ctrl").forEach(el => { el.disabled = true; el.style.opacity = "0.45"; });
+        }
+        const t = await invoke("get_telemetry");
+        const cpuEl = document.getElementById("cpuTempVal");
+        const gpuEl = document.getElementById("gpuTempVal");
+        cpuEl.textContent = t.cpu_temp + " °C";
+        gpuEl.textContent = t.gpu_temp + " °C";
+        setTempClass(cpuEl, t.cpu_temp);
+        setTempClass(gpuEl, t.gpu_temp);
+        cpuHist.push(t.cpu_temp); if (cpuHist.length > MAX_HIST) cpuHist.shift();
+        gpuHist.push(t.gpu_temp); if (gpuHist.length > MAX_HIST) gpuHist.shift();
+        renderSpark("cpuSpark", cpuHist, "var(--accent)");
+        renderSpark("gpuSpark", gpuHist, "var(--accent-2)");
+        document.getElementById("cpuRpmVal").textContent = t.cpu_rpm + " RPM";
+        document.getElementById("gpuRpmVal").textContent = t.gpu_rpm + " RPM";
+
+        // Optional read-only Afterburner-style telemetry fields
+        const setOpt = (id, val) => {
+          const el = document.getElementById(id);
+          if (el) el.textContent = (val !== undefined && val !== null && val !== "") ? val : "--";
+        };
+        setOpt("cpuClockVal", t.cpu_clock_ghz);
+        setOpt("cpuPowerVal", t.cpu_power_w);
+        setOpt("cpuLoadVal",  t.cpu_load_pct);
+        setOpt("gpuClockVal", t.gpu_clock_mhz);
+        setOpt("gpuPowerVal", t.gpu_power_w);
+        setOpt("gpuVramVal",  t.gpu_vram_gb);
+
+        boostOn = t.cooler_boost;
+        updateBoostUI();
+        document.querySelectorAll("#batteryRow button").forEach(b => {
+          b.classList.toggle("selected", Number(b.dataset.bat) === t.battery_limit);
+        });
+      } catch (e) { console.warn("Telemetry error:", e); }
+    }
+
+    async function openGithubIssue() {
+      if (!invoke) return;
+      try {
+        const report = await invoke("get_diagnostic_report");
+        const info = await invoke("get_device_info");
+        const title = `[Donanım Raporu] ${info.model || "Bilinmeyen Model"} (${info.bios || "-"})`;
+        const url =
+          `https://github.com/MehmetaliKuran/MSIFlow/issues/new` +
+          `?title=${encodeURIComponent(title)}` +
+          `&body=${encodeURIComponent(report)}`;
+
+        if (navigator.clipboard) {
+          await navigator.clipboard.writeText(report).catch(() => {});
+        }
+        window.open(url, "_blank");
+      } catch (e) {
+        console.error("Rapor oluşturulamadı:", e);
+      }
+    }
+
+    syncGuideCheckboxes();
+    applyLang();
+    renderFanCurveChart();
+    if (localStorage.getItem(GUIDE_KEY) !== "1") guideModal.classList.add("open");
+    if (invoke) {
+      refreshTelemetry();
+      setInterval(refreshTelemetry, 2000);
+    }
+  </script>
+</body>
+</html>
