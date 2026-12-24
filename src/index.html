@@ -1008,22 +1008,29 @@
     }
 
     async function openGithubIssue() {
-      if (!invoke) return;
+      const status = document.getElementById("curveStatus");
+      const invokeFn = window.__TAURI__?.core?.invoke;
+      const fallbackUrl = "https://github.com/MehmetaliKuran/MSIFlow/issues/new";
+      if (!invokeFn) {
+        if (status) status.textContent = "Tauri API bulunamadı.";
+        window.open(fallbackUrl, "_blank", "noopener,noreferrer");
+        return;
+      }
       try {
-        const report = await invoke("get_diagnostic_report");
-        const info = await invoke("get_device_info");
+        const report = await invokeFn("get_diagnostic_report");
+        const info = await invokeFn("get_device_info").catch(() => ({}));
         const title = `[Donanım Raporu] ${info.model || "Bilinmeyen Model"} (${info.bios || "-"})`;
-        const url =
-          `https://github.com/MehmetaliKuran/MSIFlow/issues/new` +
-          `?title=${encodeURIComponent(title)}` +
-          `&body=${encodeURIComponent(report)}`;
+        const query = `?title=${encodeURIComponent(title)}&body=${encodeURIComponent(report)}`;
+        const url = query.length < 7500 ? fallbackUrl + query : fallbackUrl;
 
-        if (navigator.clipboard) {
+        if (navigator.clipboard?.writeText) {
           await navigator.clipboard.writeText(report).catch(() => {});
         }
-        window.open(url, "_blank");
+        await invokeFn("open_external_url", { url });
+        if (status) status.textContent = "Rapor panoya kopyalandı, GitHub açılıyor.";
       } catch (e) {
         console.error("Rapor oluşturulamadı:", e);
+        if (status) status.textContent = String(e);
       }
     }
 
