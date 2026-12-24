@@ -3,6 +3,7 @@
 Linux utility for MSI laptop telemetry, fan curves, battery charge limits, and hardware diagnostic reporting (Rust + Tauri).
 
 ![MSIFlow UI](assets/screenshot_en.png)
+![MSIFlow UI](assets/screenshot_light.png)
 ## Highlights
 - **Real-time Telemetry:** CPU/GPU temperatures, clock speeds, power draw, VRAM usage, RPM readings, and sparkline history.
 - **Hardware Controls (Verified Models):** Draggable CPU/GPU fan curve editor (*Quiet, Balanced, Performance, Gaming*), Cooler Boost toggle, and battery charge limits (`60%`, `80%`, `100%`).
