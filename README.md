@@ -1,53 +1,20 @@
 # MSIFlow
 
-Fan control tool for Linux distributions on MSI laptops.
+Linux utility for MSI laptop telemetry, fan curves, battery charge limits, and hardware diagnostic reporting (Rust + Tauri).
 
-> **Disclaimer:** This is an unofficial, community-developed open-source tool and is not affiliated with MSI.
+![MSIFlow UI](assets/screenshot.png)
 
-## Features
+## Highlights
+- **Real-time Telemetry:** CPU/GPU temperatures, clock speeds, power draw, VRAM usage, RPM readings, and sparkline history.
+- **Hardware Controls (Verified Models):** Draggable CPU/GPU fan curve editor (*Quiet, Balanced, Performance, Gaming*), Cooler Boost toggle, and battery charge limits (`60%`, `80%`, `100%`).
+- **Cross-Hardware Support:** Intel/AMD CPU metrics via `/sys` and RAPL; NVIDIA (`nvidia-smi`) and AMD Radeon (`amdgpu` sysfs) GPU fallback.
+- **Diagnostic Reporting:** One-click report in **Settings → GitHub'da Raporla** that copies the report to the clipboard and opens the browser via `xdg-open`.
 
-- **Real-time Telemetry (Read-only):**
-  - CPU temperature, clock speed (`GHz`), power draw (`W`), and load (`%`)
-  - GPU temperature, clock speed (`MHz`), power draw (`W`), and VRAM usage (`GB`)
-  - CPU & GPU fan speeds (`RPM`) with mini temperature history charts
-- **Hardware Controls (Verified Models Only):**
-  - Interactive draggable CPU/GPU fan curve editor with presets (*Quiet, Balanced, Performance, Gaming*)
-  - Cooler Boost toggle
-  - Battery charge limit (`60%`, `80%`, `100%`)
-- **Cross-Hardware Support:**
-  - Supports **Intel** & **AMD** CPUs via `/sys` and `intel-rapl`
-  - Supports **NVIDIA** (`nvidia-smi`) and **AMD Radeon** (`amdgpu` sysfs) GPUs
-- **Zero-Config Persistence:**
-  - `.deb` / `.rpm` packages automatically configure `ec_sys` and `udev` rules for `intel-rapl` power reading on install.
-- **Built-in Hardware Reporting:**
-  - One-click diagnostic report generator inside Settings that pre-fills a GitHub Issue.
-
-## Supported & Verified Models
-
-Hardware-writing controls (fan curve, Cooler Boost, battery limit) are strictly locked to verified models to prevent system instability:
-
-- `Stealth 15M A11UEK` (BIOS: `E1563IMS.11E`)
-
-Other MSI models run safely in **read-only mode**.
-
-> **Note on AMD GPUs:** Read-only `amdgpu` sysfs support is implemented but has not yet been tested on real AMD hardware. If you test MSIFlow on an AMD-based MSI laptop, please use the **Report on GitHub** button in Settings to share your sensor output.
+## Verification & Safety
+- Write controls are locked to **Stealth 15M A11UEK** (`E1563IMS.11E`); other models run in **read-only safe mode**.
+- Read-only `amdgpu` sysfs support has not yet been verified on real AMD hardware.
 
 ## Installation
-
-Download the latest `.deb`, `.rpm`, or `AppImage` from the [Releases](https://github.com/MehmetaliKuran/MSIFlow/releases) page.
-
 - **Debian / Ubuntu:** `sudo dpkg -i msiflow_*.deb`
 - **Fedora / openSUSE:** `sudo rpm -i msiflow-*.rpm`
-- **AppImage:** Make it executable and run it. Use the first-run **Auto Setup** button inside the guide to enable persistent `ec_sys` and RAPL permissions.
-
-## Building from Source
-
-```bash
-git clone https://github.com/MehmetaliKuran/MSIFlow.git
-cd MSIFlow
-cargo tauri build
-```
-
-## Contributing & Hardware Support
-
-To request support for your MSI model or report missing sensors, open **Settings → Report on GitHub** inside the app.
+- **AppImage:** `chmod +x *.AppImage` and run; use **Auto Setup** for persistent `ec_sys` and RAPL permissions.
